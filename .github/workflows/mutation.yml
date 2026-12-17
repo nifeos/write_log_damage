@@ -3,7 +3,7 @@ on:
   schedule:
     # This repository's own weekday, tried at 08, 10 and 12 UTC. Print the line with
     # `python3 helpers/mutation_plan.py schedule <repository name>` in the template checkout.
-    - cron: '0 4 * * 0'
+    - cron: '1 8,10,12 * * 4'
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,4 +14,4 @@ jobs:
     permissions:
       contents: read
       issues: write
-    uses: partsfoundry/crate-workflows/.github/workflows/mutation.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a
+    uses: partsfoundry/crate-workflows/.github/workflows/mutation.yml@1d2ff66281e02c07012d484b215ca6dac2b2185a # v33

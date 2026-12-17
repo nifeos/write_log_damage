@@ -1,11 +1,16 @@
-# Name: the block lives in src/lib.rs, where `script/names` reads it.
+# Name: the block lives in src/lib.rs.
 [package]
 name = "write_log_damage"
 version = "0.1.0"
 edition = "2024"
-publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+rust-version = "1.88"
+description = "The damage a dying machine or a lying device does to a recorded write log"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/nifeos/write_log_damage"
+readme = "README.md"
+keywords = ["no-std", "filesystem", "crash-consistency"]
+categories = ["no-std", "filesystem"]
+publish = false     # the soak publishes nothing, so the manifest carries `false` on purpose
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }

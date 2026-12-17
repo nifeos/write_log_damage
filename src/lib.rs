@@ -1,6 +1,6 @@
 //! **The damage a dying machine or a lying device does to a disk, applied to a recorded write
-//! log**. Milestone 37 (RedoxFS crash consistency) made it for RedoxFS, and milestone 997 (ext4
-//! through rsext4 under the crash injector) applies it to ext4.
+//! log**. The `RedoxFS` crash consistency work made it for `RedoxFS`, and the ext4 crash sweeps
+//! through `rsext4` under the crash injector apply it to ext4.
 //!
 //! A workload runs once against a recording device, whose ordered log of block writes and flushes
 //! is exactly what the platter was asked to do. Each crash is then the pristine image plus a prefix,
@@ -27,7 +27,7 @@
 //!   a caller states how many it draws.
 //!
 //! Name: provisional, minted 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps, when the model
-//! left `redoxfs_server::crash` so an oracle could link it without RedoxFS. calef names crates.
+//! left `redoxfs_server::crash` so an independent implementation could link it without `RedoxFS`. calef names crates.
 
 #![no_std]
 
@@ -38,13 +38,13 @@ use core::ops::Range;
 
 /// The size of one recorded block write, in bytes.
 ///
-/// Name: provisional, minted by milestone 37 (RedoxFS crash consistency) in
+/// Name: provisional, minted by the `RedoxFS` crash consistency work in
 /// `redoxfs_server::crash`, moved here 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub const BLOCK: usize = 4096;
 
 /// One block write, as the device saw it: which block, and the [`BLOCK`] bytes offered for it.
 ///
-/// Name: provisional, minted by milestone 37 (RedoxFS crash consistency) in
+/// Name: provisional, minted by the `RedoxFS` crash consistency work in
 /// `redoxfs_server::crash`, moved here 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub struct Write {
     /// The block written, in units of [`BLOCK`] bytes from the start of the device.
@@ -57,7 +57,7 @@ pub struct Write {
 /// because that is the only thing a filesystem can reason about; whether the write returned success
 /// to the caller is a separate question, and it is what makes [`Damage::Dropped`] interesting.
 ///
-/// Name: provisional, minted by milestone 37 (RedoxFS crash consistency) in
+/// Name: provisional, minted by the `RedoxFS` crash consistency work in
 /// `redoxfs_server::crash`, moved here 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 #[derive(Clone, Copy, Debug)]
 pub enum Damage {
@@ -103,7 +103,7 @@ fn apply(image: &mut [u8], write: &Write, bytes: usize) {
 /// Writes are numbered from 1 in issue order, matching how a person counts them when reading a
 /// trace. The pristine image is never modified.
 ///
-/// Name: provisional, minted by milestone 37 (RedoxFS crash consistency) in
+/// Name: provisional, minted by the `RedoxFS` crash consistency work in
 /// `redoxfs_server::crash`, moved here 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub fn damaged_image(pristine: &[u8], log: &[Write], damage: Damage) -> Vec<u8> {
     let mut image = pristine.to_vec();

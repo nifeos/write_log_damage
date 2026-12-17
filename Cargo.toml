@@ -1,0 +1,25 @@
+# Name: the block lives in src/lib.rs, where `script/names` reads it.
+[package]
+name = "write_log_damage"
+version = "0.1.0"
+edition = "2024"
+publish = false     # the default; the allowlist lint holds the exception (crates/publish-allowlist.txt)
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/nifeos/write_log_damage"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+unsafe_op_in_unsafe_fn = "warn"
+missing_docs = "warn"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "warn"
+cast_ptr_alignment = "warn"
+ptr_as_ptr = "warn"
+semicolon_if_nothing_returned = "warn"
+manual_let_else = "warn"
+doc_markdown = "warn"
+
+# No dependencies: `no_std` with `alloc`, so a filesystem's crash test and a host oracle can both
+# link it without bringing each other's filesystem along.
+[dependencies]

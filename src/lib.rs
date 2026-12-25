@@ -31,6 +31,11 @@
 
 #![no_std]
 
+// The README's examples are doctests, so a reader can run every one of them.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeExample;
+
 extern crate alloc;
 
 use alloc::vec::Vec;

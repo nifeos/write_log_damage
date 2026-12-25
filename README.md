@@ -8,10 +8,24 @@
 The damage a dying machine or a lying device does to a recorded write log: dropped writes, torn
 writes, reordered writes and power cuts, applied to a disk image.
 
-The crate is `no_std` with `alloc`, dual licensed `MIT OR Apache-2.0`, and holds no filesystem
-code. A filesystem's crash test records its writes, applies this model to them, and judges each
-resulting image with its own tools. The block size is one 4 KiB page. The crate samples the
-reordering rather than checking every order; a caller states how many orders it draws.
+The crate is `no_std` with `alloc`, dual licensed `MIT OR Apache-2.0`, and holds no filesystem code.
+A filesystem's crash test records its writes, applies this model to them, and judges each resulting
+image with its own tools. The block size is one 4 KiB page. The crate samples the reordering rather
+than checking every order; a caller draws one order for each seed it passes.
+
+## Using the crate
+
+The crate is not on crates.io. Take it from this repository:
+
+```sh
+cargo add --git https://github.com/nifeos/write_log_damage write_log_damage
+```
+
+`damaged_image` applies one `Damage`: `Cut`, `TornCut`, `Dropped` or `Torn`. It numbers the writes
+from 1. For reordered writes, `intervals` splits the log at its flushes, `sampled_order` draws one
+order of an interval from a seed, and `reordered_image` cuts the power after a prefix of that order.
+These three use indices from 0. `cargo doc --no-deps --open` in a clone builds the documentation of
+every item.
 
 ## EXAMPLES
 
@@ -34,20 +48,42 @@ assert_eq!(dropped[0], 0);
 Host tests check each damage mode's exact result. They check that intervals split at each flush and
 skip empty ones, and that a sampled order is a permutation keeping each block's writes in issue
 order. A seed always draws the same order. A reordered cut lands its prefix on top of everything
-before it. No model checker covers this crate, and the README claims none.
+before it. No model checker covers this crate. The proofs badge reports the shared proof workflow,
+which finds no harness here, so the parts of the stranger test about Kani and falsification patches
+do not apply.
 
 ## BUGS
 
 - The block stays fixed at `BLOCK` bytes. A recording device that sees writes of several blocks
   splits them into one `Write` per block, which is what lets a cut or a reorder separate them.
 - The crate draws sampled orders rather than every order: an interval of `n` writes has up to `n!`
-  orders, and a caller states how many it draws.
+  orders, and `sampled_order` draws one for each seed.
+- A damage number outside the log is not refused: `Dropped` and `Torn` then return an image with no
+  damage, and other arguments out of range panic.
+  [#11](https://github.com/nifeos/write_log_damage/issues/11) tracks it.
 
 ## Building and testing
+
+The build needs a Rust toolchain, which [rustup](https://rustup.rs) installs, and the tests need a C
+linker; on Ubuntu the package `build-essential` provides one.
 
 ```sh
 cargo build
 cargo test
+rustup target add aarch64-unknown-none-softfloat riscv64imac-unknown-none-elf x86_64-unknown-none
+cargo build --lib --target aarch64-unknown-none-softfloat
+cargo build --lib --target riscv64imac-unknown-none-elf
+cargo build --lib --target x86_64-unknown-none
+```
+
+## Minimum Rust version
+
+Rust 1.88. To check the floor:
+
+```sh
+rustup toolchain install 1.88
+cargo +1.88 build
+cargo +1.88 test
 ```
 
 ## License

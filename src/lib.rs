@@ -23,8 +23,8 @@
 //!
 //! - The block is fixed at [`BLOCK`] bytes. A recording device that sees writes of several blocks
 //!   splits them into one [`Write`] per block, which is what lets a cut or a reorder separate them.
-//! - The reordering is sampled, not exhaustive: an interval of `n` writes has up to `n!` orders, and
-//!   a caller states how many it draws.
+//! - The reordering is sampled, not exhaustive: an interval of `n` writes has up to `n!` orders,
+//!   and [`sampled_order`] draws one for each seed.
 //!
 //! Name: provisional, minted 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps, when the model
 //! left `redoxfs_server::crash` so an independent implementation could link it without `RedoxFS`. calef names crates.

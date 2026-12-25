@@ -99,7 +99,7 @@ fn check_writes(image: &[u8], log: &[Write]) {
     for (i, write) in log.iter().enumerate() {
         assert!(
             write.block < blocks as u64,
-            "write {} of `log` is to block {}, and `pristine` holds {blocks} whole blocks",
+            "write {} of `log`, numbered from 1, is to block {}, and `pristine` holds {blocks} whole blocks",
             i + 1,
             write.block,
         );
@@ -475,7 +475,7 @@ mod tests {
         for block in [3, 1 << 52] {
             let log = [write(block, 1)];
             let expected = std::format!(
-                "write 1 of `log` is to block {block}, and `pristine` holds 3 whole blocks"
+                "write 1 of `log`, numbered from 1, is to block {block}, and `pristine` holds 3 whole blocks"
             );
             assert_eq!(
                 refusal(|| damaged_image(&pristine, &log, Damage::Cut { landed: 0 })),
@@ -488,7 +488,8 @@ mod tests {
         }
         let partial = vec![0u8; 2 * BLOCK + 1];
         let log = [write(2, 1)];
-        let expected = "write 1 of `log` is to block 2, and `pristine` holds 2 whole blocks";
+        let expected =
+            "write 1 of `log`, numbered from 1, is to block 2, and `pristine` holds 2 whole blocks";
         assert_eq!(
             refusal(|| damaged_image(&partial, &log, Damage::Cut { landed: 0 })),
             expected

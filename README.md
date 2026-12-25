@@ -25,10 +25,14 @@ cargo add --git https://github.com/nifeos/write_log_damage write_log_damage
 from 1. For reordered writes, `intervals` splits the log at its flushes, `sampled_order` draws one
 order of an interval from a seed, and `reordered_image` cuts the power after a prefix of that order.
 The intervals and the orders hold indices from 0; a flush position and the `landed` of
-`reordered_image` are counts of writes. `cargo doc --no-deps --open` in a clone builds the
+`reordered_image` are counts of writes. A number outside its range is a mistake in the test, so
+each function panics on it with a message that names the argument; the `# Panics` section of each
+function says what it refuses. `cargo doc --no-deps --open` in a clone builds the
 documentation of every item.
 
 ## EXAMPLES
+
+A power cut, and a device that lost a write:
 
 ```rust
 use write_log_damage::{BLOCK, Damage, Write, damaged_image};
@@ -44,14 +48,37 @@ let dropped = damaged_image(&pristine, &log, Damage::Dropped { index: 1 });
 assert_eq!(dropped[0], 0);
 ```
 
+A device that reordered its writes, with the one flush after the first write:
+
+```rust
+use write_log_damage::{BLOCK, Write, intervals, reordered_image, sampled_order};
+
+let pristine = vec![0u8; 3 * BLOCK];
+let log = [1u8, 2, 3].map(|byte| Write { block: u64::from(byte) - 1, data: [byte; BLOCK] });
+// The device had seen one write when the flush came.
+let flushes = [1];
+
+for interval in intervals(log.len(), &flushes) {
+    for seed in 0..4 {
+        let order = sampled_order(&log, interval.clone(), seed);
+        for landed in 1..=order.len() {
+            let image = reordered_image(&pristine, &log, &order, landed);
+            // Mount `image` here. The write before the flush is always in it.
+            assert_eq!(image[0], 1);
+        }
+    }
+}
+```
+
 ## What is proven
 
 Host tests check each damage mode's exact result. They check that intervals split at each flush and
 skip empty ones, and that a sampled order is a permutation keeping each block's writes in issue
 order. A seed always draws the same order. A reordered cut lands its prefix on top of everything
-before it. No model checker covers this crate. The proofs badge reports the shared proof workflow,
-which finds no harness here, so the parts of the stranger test about Kani and falsification patches
-do not apply.
+before it. Each function refuses each argument outside its range, and the examples in this file run
+as documentation tests. No model checker covers this crate. The proofs badge reports the shared
+proof workflow, which finds no harness here, so the parts of the stranger test about Kani and
+falsification patches do not apply.
 
 ## BUGS
 
@@ -59,10 +86,7 @@ do not apply.
   splits them into one `Write` per block, which is what lets a cut or a reorder separate them.
 - The crate draws sampled orders rather than every order: an interval of `n` writes has up to `n!`
   orders, and `sampled_order` draws one for each seed.
-- A damage number outside the log is not refused: `Dropped` and `Torn` then return an image with no
-  damage. `intervals` does not refuse a flush position that is past the log or out of order. Most
-  other arguments out of range panic. [#11](https://github.com/nifeos/write_log_damage/issues/11)
-  tracks it.
+- No public name is final: every name in this crate is provisional, and can still change.
 
 ## Building and testing
 
@@ -78,7 +102,7 @@ cargo build --lib --target riscv64imac-unknown-none-elf
 cargo build --lib --target x86_64-unknown-none
 ```
 
-A passing `cargo test` ends with `running 0 tests`, because the crate has no documentation tests.
+A passing `cargo test` ends with the documentation tests, which are the examples in this file.
 
 ## Minimum Rust version
 

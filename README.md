@@ -25,7 +25,9 @@ cargo add --git https://github.com/nifeos/write_log_damage write_log_damage
 from 1. For reordered writes, `intervals` splits the log at its flushes, `sampled_order` draws one
 order of an interval from a seed, and `reordered_image` cuts the power after a prefix of that order.
 The intervals and the orders hold indices from 0; a flush position and the `landed` of
-`reordered_image` are counts of writes. `cargo doc --no-deps --open` in a clone builds the
+`reordered_image` are counts of writes. A number outside its range is a mistake in the test, so
+each function panics on it with a message that names the argument; the `# Panics` section of each
+function says what it refuses. `cargo doc --no-deps --open` in a clone builds the
 documentation of every item.
 
 ## EXAMPLES
@@ -49,9 +51,9 @@ assert_eq!(dropped[0], 0);
 Host tests check each damage mode's exact result. They check that intervals split at each flush and
 skip empty ones, and that a sampled order is a permutation keeping each block's writes in issue
 order. A seed always draws the same order. A reordered cut lands its prefix on top of everything
-before it. No model checker covers this crate. The proofs badge reports the shared proof workflow,
-which finds no harness here, so the parts of the stranger test about Kani and falsification patches
-do not apply.
+before it. Each function refuses each argument outside its range. No model checker covers this
+crate. The proofs badge reports the shared proof workflow, which finds no harness here, so the parts
+of the stranger test about Kani and falsification patches do not apply.
 
 ## BUGS
 
@@ -59,10 +61,6 @@ do not apply.
   splits them into one `Write` per block, which is what lets a cut or a reorder separate them.
 - The crate draws sampled orders rather than every order: an interval of `n` writes has up to `n!`
   orders, and `sampled_order` draws one for each seed.
-- A damage number outside the log is not refused: `Dropped` and `Torn` then return an image with no
-  damage. `intervals` does not refuse a flush position that is past the log or out of order. Most
-  other arguments out of range panic. [#11](https://github.com/nifeos/write_log_damage/issues/11)
-  tracks it.
 
 ## Building and testing
 

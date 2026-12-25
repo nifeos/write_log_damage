@@ -64,7 +64,7 @@ pub enum Damage {
     /// A power cut. Writes `1..=landed` reached the platter; nothing after did, and the process is
     /// gone with them.
     Cut {
-        /// How many writes landed.
+        /// How many writes landed, from 0 to the length of the log.
         landed: usize,
     },
     /// A power cut that caught a write in flight: writes `1..landed` are whole, write `landed`
@@ -73,7 +73,7 @@ pub enum Damage {
     TornCut {
         /// The write the cut caught, numbered from 1.
         landed: usize,
-        /// How many of its leading bytes landed.
+        /// How many of its leading bytes landed, at most [`BLOCK`].
         bytes: usize,
     },
     /// A device that **acknowledged write `index` and never persisted it**, then carried on
@@ -88,9 +88,22 @@ pub enum Damage {
     Torn {
         /// The write that landed torn, numbered from 1.
         index: usize,
-        /// How many of its leading bytes landed.
+        /// How many of its leading bytes landed, at most [`BLOCK`].
         bytes: usize,
     },
+}
+
+/// Refuses a log that holds a write to a block not wholly inside `image`.
+fn check_writes(image: &[u8], log: &[Write]) {
+    let blocks = image.len() / BLOCK;
+    for (i, write) in log.iter().enumerate() {
+        assert!(
+            write.block < blocks as u64,
+            "write {} of `log` is to block {}, and `pristine` holds {blocks} whole blocks",
+            i + 1,
+            write.block,
+        );
+    }
 }
 
 fn apply(image: &mut [u8], write: &Write, bytes: usize) {
@@ -103,23 +116,48 @@ fn apply(image: &mut [u8], write: &Write, bytes: usize) {
 /// Writes are numbered from 1 in issue order, matching how a person counts them when reading a
 /// trace. The pristine image is never modified.
 ///
+/// # Panics
+///
+/// When `damage` names a write that `log` does not hold, when its `bytes` is more than [`BLOCK`],
+/// or when any write of `log` is to a block not wholly inside `pristine`.
+///
 /// Name: provisional, minted by the `RedoxFS` crash consistency work in
 /// `redoxfs_server::crash`, moved here 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub fn damaged_image(pristine: &[u8], log: &[Write], damage: Damage) -> Vec<u8> {
+    check_writes(pristine, log);
     let mut image = pristine.to_vec();
     match damage {
         Damage::Cut { landed } => {
+            assert!(
+                landed <= log.len(),
+                "`landed` is {landed}, and `log` holds {} writes",
+                log.len()
+            );
             for write in &log[..landed] {
                 apply(&mut image, write, BLOCK);
             }
         }
         Damage::TornCut { landed, bytes } => {
+            assert!(
+                (1..=log.len()).contains(&landed),
+                "`landed` is {landed}, outside the {} writes of `log`, numbered from 1",
+                log.len()
+            );
+            assert!(
+                bytes <= BLOCK,
+                "`bytes` is {bytes}, more than the {BLOCK} of a block"
+            );
             for write in &log[..landed - 1] {
                 apply(&mut image, write, BLOCK);
             }
             apply(&mut image, &log[landed - 1], bytes);
         }
         Damage::Dropped { index } => {
+            assert!(
+                (1..=log.len()).contains(&index),
+                "`index` is {index}, outside the {} writes of `log`, numbered from 1",
+                log.len()
+            );
             for (i, write) in log.iter().enumerate() {
                 if i + 1 != index {
                     apply(&mut image, write, BLOCK);
@@ -127,6 +165,15 @@ pub fn damaged_image(pristine: &[u8], log: &[Write], damage: Damage) -> Vec<u8> 
             }
         }
         Damage::Torn { index, bytes } => {
+            assert!(
+                (1..=log.len()).contains(&index),
+                "`index` is {index}, outside the {} writes of `log`, numbered from 1",
+                log.len()
+            );
+            assert!(
+                bytes <= BLOCK,
+                "`bytes` is {bytes}, more than the {BLOCK} of a block"
+            );
             for (i, write) in log.iter().enumerate() {
                 apply(
                     &mut image,
@@ -145,11 +192,23 @@ pub fn damaged_image(pristine: &[u8], log: &[Write], damage: Damage) -> Vec<u8> 
 /// order. An interval holds the writes between two flushes; one with no writes is left out, and the
 /// writes after the last flush form the last interval.
 ///
+/// # Panics
+///
+/// When `flushes` is out of order or holds a position past `writes`.
+///
 /// Name: provisional, minted 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub fn intervals(writes: usize, flushes: &[usize]) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut start = 0;
     for &end in flushes.iter().chain(core::iter::once(&writes)) {
+        assert!(
+            end >= start,
+            "`flushes` is out of order: {end} comes after {start}"
+        );
+        assert!(
+            end <= writes,
+            "`flushes` holds {end}, and the log holds {writes} writes"
+        );
         if end > start {
             out.push(start..end);
             start = end;
@@ -162,8 +221,17 @@ pub fn intervals(writes: usize, flushes: &[usize]) -> Vec<Range<usize>> {
 /// a permutation of the interval's indices in which the writes to any one block keep their issue
 /// order. The same seed draws the same order.
 ///
+/// # Panics
+///
+/// When `interval` ends before it starts or past the end of `log`.
+///
 /// Name: provisional, minted 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub fn sampled_order(log: &[Write], interval: Range<usize>, seed: u64) -> Vec<usize> {
+    assert!(
+        interval.start <= interval.end && interval.end <= log.len(),
+        "`interval` is {interval:?}, outside the {} writes of `log`",
+        log.len()
+    );
     let mut order: Vec<usize> = interval.collect();
     // A Fisher-Yates shuffle driven by xorshift64, so the crate needs no random-number dependency.
     let mut state = seed.wrapping_mul(0x9e37_79b9_7f4a_7c15) | 1;
@@ -193,9 +261,34 @@ pub fn sampled_order(log: &[Write], interval: Range<usize>, seed: u64) -> Vec<us
 ///
 /// `order` is a permutation of one interval's indices, as [`sampled_order`] draws one.
 ///
+/// # Panics
+///
+/// When `order` is empty, holds an index past `log`, or is not a permutation of one interval's
+/// indices; when `landed` is more than the length of `order`; or when any write of `log` is to a
+/// block not wholly inside `pristine`.
+///
 /// Name: provisional, minted 2026-11-28 (UTC) by milestone/997-ext4-crash-sweeps.
 pub fn reordered_image(pristine: &[u8], log: &[Write], order: &[usize], landed: usize) -> Vec<u8> {
-    let start = order.iter().copied().min().unwrap_or(0);
+    check_writes(pristine, log);
+    let mut indices = order.to_vec();
+    indices.sort_unstable();
+    let (Some(&start), Some(&last)) = (indices.first(), indices.last()) else {
+        panic!("`order` is empty, so it names no interval");
+    };
+    assert!(
+        last < log.len(),
+        "`order` holds index {last}, and `log` holds {} writes",
+        log.len()
+    );
+    assert!(
+        indices.windows(2).all(|pair| pair[0] + 1 == pair[1]),
+        "`order` is not a permutation of one interval: {order:?}",
+    );
+    assert!(
+        landed <= order.len(),
+        "`landed` is {landed}, and `order` holds {} writes",
+        order.len()
+    );
     let mut image = pristine.to_vec();
     for write in &log[..start] {
         apply(&mut image, write, BLOCK);
@@ -210,7 +303,9 @@ pub fn reordered_image(pristine: &[u8], log: &[Write], order: &[usize], landed: 
 mod tests {
     extern crate std;
 
+    use alloc::string::{String, ToString};
     use alloc::vec;
+    use std::panic::{AssertUnwindSafe, catch_unwind};
 
     use super::*;
 
@@ -309,5 +404,142 @@ mod tests {
             blocks(&whole),
             blocks(&damaged_image(&pristine, &log, Damage::Cut { landed: 4 }))
         );
+    }
+
+    /// The message of the panic that refuses `call`.
+    fn refusal<T>(call: impl FnOnce() -> T) -> String {
+        let Err(payload) = catch_unwind(AssertUnwindSafe(call)) else {
+            panic!("the call was not refused");
+        };
+        match payload.downcast::<String>() {
+            Ok(message) => *message,
+            Err(payload) => payload
+                .downcast_ref::<&str>()
+                .expect("a panic message")
+                .to_string(),
+        }
+    }
+
+    #[test]
+    fn a_damage_outside_the_log_is_refused() {
+        let pristine = vec![0u8; 2 * BLOCK];
+        let log = [write(0, 1), write(1, 2)];
+        let why = |damage| refusal(|| damaged_image(&pristine, &log, damage));
+        assert_eq!(
+            why(Damage::Cut { landed: 3 }),
+            "`landed` is 3, and `log` holds 2 writes"
+        );
+        for landed in [0, 3] {
+            assert_eq!(
+                why(Damage::TornCut { landed, bytes: 8 }),
+                std::format!(
+                    "`landed` is {landed}, outside the 2 writes of `log`, numbered from 1"
+                )
+            );
+        }
+        for index in [0, 3] {
+            let expected =
+                std::format!("`index` is {index}, outside the 2 writes of `log`, numbered from 1");
+            assert_eq!(why(Damage::Dropped { index }), expected);
+            assert_eq!(why(Damage::Torn { index, bytes: 8 }), expected);
+        }
+        assert_eq!(
+            refusal(|| damaged_image(&pristine, &[], Damage::Dropped { index: 1 })),
+            "`index` is 1, outside the 0 writes of `log`, numbered from 1"
+        );
+    }
+
+    #[test]
+    fn a_tear_of_more_than_a_block_is_refused() {
+        let pristine = vec![0u8; BLOCK];
+        let log = [write(0, 1)];
+        let at = |damage| damaged_image(&pristine, &log, damage);
+        let bytes = BLOCK + 1;
+        let expected = "`bytes` is 4097, more than the 4096 of a block";
+        assert_eq!(
+            refusal(|| at(Damage::TornCut { landed: 1, bytes })),
+            expected
+        );
+        assert_eq!(refusal(|| at(Damage::Torn { index: 1, bytes })), expected);
+        for (bytes, byte) in [(0, 0), (BLOCK, 1)] {
+            let landed = vec![byte; BLOCK];
+            assert_eq!(at(Damage::TornCut { landed: 1, bytes }), landed);
+            assert_eq!(at(Damage::Torn { index: 1, bytes }), landed);
+        }
+    }
+
+    #[test]
+    fn a_write_outside_the_image_is_refused_wherever_the_cut_falls() {
+        let pristine = vec![0u8; 3 * BLOCK];
+        for block in [3, 1 << 52] {
+            let log = [write(block, 1)];
+            let expected = std::format!(
+                "write 1 of `log` is to block {block}, and `pristine` holds 3 whole blocks"
+            );
+            assert_eq!(
+                refusal(|| damaged_image(&pristine, &log, Damage::Cut { landed: 0 })),
+                expected
+            );
+            assert_eq!(
+                refusal(|| reordered_image(&pristine, &log, &[0], 0)),
+                expected
+            );
+        }
+        let partial = vec![0u8; 2 * BLOCK + 1];
+        let log = [write(2, 1)];
+        let expected = "write 1 of `log` is to block 2, and `pristine` holds 2 whole blocks";
+        assert_eq!(
+            refusal(|| damaged_image(&partial, &log, Damage::Cut { landed: 0 })),
+            expected
+        );
+        assert_eq!(
+            refusal(|| reordered_image(&partial, &log, &[0], 0)),
+            expected
+        );
+        let image = damaged_image(&pristine, &log, Damage::Cut { landed: 1 });
+        assert_eq!(blocks(&image), [0, 0, 1]);
+    }
+
+    #[test]
+    fn flushes_out_of_order_or_past_the_log_are_refused() {
+        assert_eq!(
+            refusal(|| intervals(3, &[5])),
+            "`flushes` holds 5, and the log holds 3 writes"
+        );
+        assert_eq!(
+            refusal(|| intervals(5, &[4, 2])),
+            "`flushes` is out of order: 2 comes after 4"
+        );
+        assert!(intervals(0, &[0]).is_empty());
+    }
+
+    #[test]
+    fn an_interval_outside_the_log_is_refused() {
+        let log = [write(0, 1), write(1, 2), write(2, 3)];
+        for interval in [1..4, Range { start: 2, end: 1 }] {
+            let expected =
+                std::format!("`interval` is {interval:?}, outside the 3 writes of `log`");
+            assert_eq!(refusal(|| sampled_order(&log, interval, 0)), expected);
+        }
+        assert!(sampled_order(&log, 3..3, 0).is_empty());
+    }
+
+    #[test]
+    fn an_order_that_is_not_one_interval_is_refused() {
+        let pristine = vec![0u8; 3 * BLOCK];
+        let log = [write(0, 1), write(1, 2), write(2, 3)];
+        let why =
+            |order: &[usize], landed| refusal(|| reordered_image(&pristine, &log, order, landed));
+        assert_eq!(why(&[], 0), "`order` is empty, so it names no interval");
+        assert_eq!(
+            why(&[3], 0),
+            "`order` holds index 3, and `log` holds 3 writes"
+        );
+        for order in [[2, 0], [1, 1]] {
+            assert!(why(&order, 0).starts_with("`order` is not a permutation of one interval: "));
+        }
+        assert_eq!(why(&[2, 1], 3), "`landed` is 3, and `order` holds 2 writes");
+        let image = reordered_image(&pristine, &log, &[2, 1], 0);
+        assert_eq!(blocks(&image), [1, 0, 0]);
     }
 }

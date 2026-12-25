@@ -13,6 +13,8 @@ that contradicts a harness is also a bug in the harness, and both halves are int
 
 ## Supported versions
 
-One line: the newest release. The shared workflows fail a call at an older template release, and
- Dependabot proposes the crate's dependencies weekly, 7 days after each release and a security fix
-at once, so a fix lands as a version bump you can take.
+Before the first release, the default branch is the supported version. After the first release, the
+newest release is the supported version. A fix to this crate lands on the default branch before the
+first release, and as a version bump you can take after it. The shared workflows fail a call at an
+older template release, and Dependabot proposes the crate's dependencies weekly, 7 days after each
+release and at once for a security fix.

@@ -24,8 +24,9 @@ cargo add --git https://github.com/nifeos/write_log_damage write_log_damage
 `damaged_image` applies one `Damage`: `Cut`, `TornCut`, `Dropped` or `Torn`. It numbers the writes
 from 1. For reordered writes, `intervals` splits the log at its flushes, `sampled_order` draws one
 order of an interval from a seed, and `reordered_image` cuts the power after a prefix of that order.
-These three use indices from 0. `cargo doc --no-deps --open` in a clone builds the documentation of
-every item.
+The intervals and the orders hold indices from 0; a flush position and the `landed` of
+`reordered_image` are counts of writes. `cargo doc --no-deps --open` in a clone builds the
+documentation of every item.
 
 ## EXAMPLES
 
@@ -59,8 +60,9 @@ do not apply.
 - The crate draws sampled orders rather than every order: an interval of `n` writes has up to `n!`
   orders, and `sampled_order` draws one for each seed.
 - A damage number outside the log is not refused: `Dropped` and `Torn` then return an image with no
-  damage, and other arguments out of range panic.
-  [#11](https://github.com/nifeos/write_log_damage/issues/11) tracks it.
+  damage. `intervals` does not refuse a flush position that is past the log or out of order. Most
+  other arguments out of range panic. [#11](https://github.com/nifeos/write_log_damage/issues/11)
+  tracks it.
 
 ## Building and testing
 
@@ -75,6 +77,8 @@ cargo build --lib --target aarch64-unknown-none-softfloat
 cargo build --lib --target riscv64imac-unknown-none-elf
 cargo build --lib --target x86_64-unknown-none
 ```
+
+A passing `cargo test` ends with `running 0 tests`, because the crate has no documentation tests.
 
 ## Minimum Rust version
 

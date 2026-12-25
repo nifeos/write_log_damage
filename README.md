@@ -86,6 +86,7 @@ falsification patches do not apply.
   splits them into one `Write` per block, which is what lets a cut or a reorder separate them.
 - The crate draws sampled orders rather than every order: an interval of `n` writes has up to `n!`
   orders, and `sampled_order` draws one for each seed.
+- No public name is final: every name in this crate is provisional, and can still change.
 
 ## Building and testing
 

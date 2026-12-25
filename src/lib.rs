@@ -24,6 +24,8 @@
 //!   splits them into one [`Write`] per block, which is what lets a cut or a reorder separate them.
 //! - The reordering is sampled, not exhaustive: an interval of `n` writes has up to `n!` orders,
 //!   and [`sampled_order`] draws one for each seed.
+//!
+//! Name: provisional.
 
 #![no_std]
 
@@ -37,12 +39,14 @@ extern crate alloc;
 use alloc::vec::Vec;
 use core::ops::Range;
 
-// Every public name in this crate is provisional: none is ratified.
-
 /// The size of one recorded block write, in bytes.
+///
+/// Name: provisional.
 pub const BLOCK: usize = 4096;
 
 /// One block write, as the device saw it: which block, and the [`BLOCK`] bytes offered for it.
+///
+/// Name: provisional.
 pub struct Write {
     /// The block written, in units of [`BLOCK`] bytes from the start of the device.
     pub block: u64,
@@ -53,6 +57,8 @@ pub struct Write {
 /// What went wrong at the device. Every variant is stated in terms of **what reached the platter**,
 /// because that is the only thing a filesystem can reason about; whether the write returned success
 /// to the caller is a separate question, and it is what makes [`Damage::Dropped`] interesting.
+///
+/// Name: provisional.
 #[derive(Clone, Copy, Debug)]
 pub enum Damage {
     /// A power cut. Writes `1..=landed` reached the platter; nothing after did, and the process is
@@ -114,6 +120,8 @@ fn apply(image: &mut [u8], write: &Write, bytes: usize) {
 ///
 /// When `damage` names a write that `log` does not hold, when its `bytes` is more than [`BLOCK`],
 /// or when any write of `log` is to a block not wholly inside `pristine`.
+///
+/// Name: provisional.
 pub fn damaged_image(pristine: &[u8], log: &[Write], damage: Damage) -> Vec<u8> {
     check_writes(pristine, log);
     let mut image = pristine.to_vec();
@@ -186,6 +194,8 @@ pub fn damaged_image(pristine: &[u8], log: &[Write], damage: Damage) -> Vec<u8> 
 /// # Panics
 ///
 /// When `flushes` is out of order or holds a position past `writes`.
+///
+/// Name: provisional.
 pub fn intervals(writes: usize, flushes: &[usize]) -> Vec<Range<usize>> {
     let mut out = Vec::new();
     let mut start = 0;
@@ -213,6 +223,8 @@ pub fn intervals(writes: usize, flushes: &[usize]) -> Vec<Range<usize>> {
 /// # Panics
 ///
 /// When `interval` ends before it starts or past the end of `log`.
+///
+/// Name: provisional.
 pub fn sampled_order(log: &[Write], interval: Range<usize>, seed: u64) -> Vec<usize> {
     assert!(
         interval.start <= interval.end && interval.end <= log.len(),
@@ -253,6 +265,8 @@ pub fn sampled_order(log: &[Write], interval: Range<usize>, seed: u64) -> Vec<us
 /// When `order` is empty, holds an index past `log`, or is not a permutation of one interval's
 /// indices; when `landed` is more than the length of `order`; or when any write of `log` is to a
 /// block not wholly inside `pristine`.
+///
+/// Name: provisional.
 pub fn reordered_image(pristine: &[u8], log: &[Write], order: &[usize], landed: usize) -> Vec<u8> {
     check_writes(pristine, log);
     let mut indices = order.to_vec();

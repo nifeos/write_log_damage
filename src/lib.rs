@@ -260,6 +260,8 @@ pub fn sampled_order(log: &[Write], interval: Range<usize>, seed: u64) -> Vec<us
 ///
 /// `order` is a permutation of one interval's indices, as [`sampled_order`] draws one.
 ///
+/// It does not check that the writes to one block keep their issue order.
+///
 /// # Panics
 ///
 /// When `order` is empty, holds an index past `log`, or is not a permutation of one interval's
@@ -502,8 +504,8 @@ mod tests {
     #[test]
     fn flushes_out_of_order_or_past_the_log_are_refused() {
         assert_eq!(
-            refusal(|| intervals(3, &[5])),
-            "`flushes` holds 5, and the log holds 3 writes"
+            refusal(|| intervals(3, &[4])),
+            "`flushes` holds 4, and the log holds 3 writes"
         );
         assert_eq!(
             refusal(|| intervals(5, &[4, 2])),
